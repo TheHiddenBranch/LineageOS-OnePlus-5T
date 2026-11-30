@@ -1,0 +1,16 @@
+diff --git a/overlay-lineage/packages/apps/Aperture/app/src/main/res/values/config.xml b/overlay-lineage/packages/apps/Aperture/app/src/main/res/values/config.xml
+new file mode 100644
+index 0000000..ec9840a
+--- /dev/null
++++ b/overlay-lineage/packages/apps/Aperture/app/src/main/res/values/config.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++     SPDX-FileCopyrightText: The LineageOS Project
++     SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <string-array name="config_limitSdHdVideoPreviewCameraIds" translatable="false">
++        <item>0</item>
++    </string-array>
++</resources>

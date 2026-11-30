@@ -1,0 +1,71 @@
+diff --git a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+index 5d3c6fa..c76d16c 100644
+--- a/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
++++ b/app/src/main/java/org/lineageos/aperture/CameraActivity.kt
+@@ -24,6 +24,7 @@ import android.os.Looper
+ import android.os.Message
+ import android.provider.MediaStore
+ import android.util.Log
++import android.util.Size
+ import android.view.GestureDetector
+ import android.view.KeyEvent
+ import android.view.MotionEvent
+@@ -45,6 +46,7 @@ import androidx.camera.core.ImageCapture
+ import androidx.camera.core.MirrorMode
+ import androidx.camera.core.resolutionselector.AspectRatioStrategy
+ import androidx.camera.core.resolutionselector.ResolutionSelector
++import androidx.camera.core.resolutionselector.ResolutionStrategy
+ import androidx.camera.extensions.ExtensionMode
+ import androidx.camera.video.Quality
+ import androidx.camera.video.QualitySelector
+@@ -1623,6 +1625,36 @@ open class CameraActivity : AppCompatActivity(R.layout.activity_camera) {
+             viewModel.cameraController.flashMode = FlashMode.OFF
+         }
+ 
++        // Some camera HALs require a smaller preview alongside SD and HD video.
++        viewModel.cameraController.previewResolutionSelector =
++            if (cameraConfiguration is CameraConfiguration.Video
++                && cameraConfiguration.camera.cameraId in
++                    resources.getStringArray(R.array.config_limitSdHdVideoPreviewCameraIds)
++            ) {
++                when (cameraConfiguration.videoQuality) {
++                    Quality.SD -> ResolutionSelector.Builder()
++                        .setResolutionFilter { sizes, _ ->
++                            // Match the SD encoder's 3:2 frame before trying the HD preview.
++                            listOf(Size(720, 480), Size(1280, 720)).filter(sizes::contains)
++                        }
++                        .build()
++
++                    Quality.HD -> ResolutionSelector.Builder()
++                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
++                        .setResolutionStrategy(
++                            ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER)
++                        )
++                        .setResolutionFilter { sizes, _ ->
++                            sizes.filter { it.width <= 1280 && it.height <= 720 }
++                        }
++                        .build()
++
++                    else -> null
++                }
++            } else {
++                null
++            }
++
+         // Bind use cases to camera
+         viewModel.cameraController.cameraSelector = cameraSelector
+         viewModel.cameraController.setEnabledUseCases(cameraUseCases)
+diff --git a/app/src/main/res/values/config.xml b/app/src/main/res/values/config.xml
+index 72cd4c7..dba9ee2 100644
+--- a/app/src/main/res/values/config.xml
++++ b/app/src/main/res/values/config.xml
+@@ -59,6 +59,9 @@
+         <!-- No additional configuration is added by default. -->
+     </string-array>
+ 
++    <!-- Camera IDs that require specific preview sizes for SD and HD video. -->
++    <string-array name="config_limitSdHdVideoPreviewCameraIds" translatable="false" />
++
+     <!-- An array of triplets made of (camera ID, approximate zoom ratio, exact zoom ratio).
+          These values will be added to the lens selector if one or more cameras uses the
+          multi-camera API to let the user select which lens to use.

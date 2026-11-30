@@ -18,3 +18,12 @@ in other namespaces can resolve it without importing the device namespace.
 Keep the standard enabled blur default and the existing “Reduce blur effects”
 toggle under Accessibility → Color and motion.
 Other device release configurations are unchanged.
+
+## `0003-limit-main-camera-sd-hd-video-preview.patch`
+
+Enable Aperture's SD and HD preview limits on the main rear camera (ID `0`).
+The camera showed CPP/SMMU faults with a 1440×1080 preview and either a 720×480
+or 1280×720 video stream. Use the preview limit with either stabilization
+setting. Requires Aperture patch
+`patches/packages/apps/Aperture/0001-allow-limiting-sd-hd-video-preview.patch`.
+Device tree base revision: `673c6b5b76d5d4806759014efb2e9ec8704022da`.
