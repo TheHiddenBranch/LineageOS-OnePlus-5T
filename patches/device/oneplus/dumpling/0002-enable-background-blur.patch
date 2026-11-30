@@ -1,0 +1,114 @@
+Enable background blur support for the OnePlus 5T.
+Advertise SurfaceFlinger support and enable the SystemUI surfaces for cp2a.
+
+diff --git a/device.mk b/device.mk
+index ec058b9..0921781 100644
+--- a/device.mk
++++ b/device.mk
+@@ -15,6 +15,10 @@ DEVICE_PACKAGE_OVERLAYS += \
+ PRODUCT_AAPT_CONFIG := normal
+ PRODUCT_AAPT_PREF_CONFIG := xxhdpi
+ 
++# Enable SurfaceFlinger background blur effects.
++PRODUCT_PRODUCT_PROPERTIES += \
++    ro.surface_flinger.supports_background_blur=1
++
+ # Boot animation
+ TARGET_SCREEN_HEIGHT := 2160
+ TARGET_SCREEN_WIDTH := 1080
+@@ -33,6 +37,10 @@ PRODUCT_PACKAGES += \
+ PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/keylayout/gf_input.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/gf_input.kl
+ 
++# Include Dumpling's release-specific aconfig values.
++PRODUCT_RELEASE_CONFIG_MAPS += \
++    $(LOCAL_PATH)/release/release_config_map.textproto
++
+ # Soong namespaces
+ PRODUCT_SOONG_NAMESPACES += \
+     $(LOCAL_PATH)
+
+diff --git a/release/release_config_map.textproto b/release/release_config_map.textproto
+new file mode 100644
+--- /dev/null
++++ b/release/release_config_map.textproto
+@@ -0,0 +1,9 @@
++default_containers: "product"
++default_containers: "system"
++default_containers: "system_ext"
++default_containers: "vendor"
++
++release_config {
++    name: "cp2a"
++    flag_value_files: "release_configs/cp2a.textproto"
++}
+
+diff --git a/release/release_configs/cp2a.textproto b/release/release_configs/cp2a.textproto
+new file mode 100644
+--- /dev/null
++++ b/release/release_configs/cp2a.textproto
+@@ -0,0 +1,2 @@
++name: "cp2a"
++aconfig_value_sets: "//device/oneplus/dumpling:aconfig_value_set-dumpling-cp2a"
+
+diff --git a/release/aconfig/cp2a/Android.bp b/release/aconfig/cp2a/Android.bp
+new file mode 100644
+--- /dev/null
++++ b/release/aconfig/cp2a/Android.bp
+@@ -0,0 +1,6 @@
++aconfig_value_set {
++    name: "aconfig_value_set-dumpling-cp2a",
++    srcs: [
++        "*/Android.bp",
++    ],
++}
+
+diff --git a/release/aconfig/cp2a/com.android.systemui/Android.bp b/release/aconfig/cp2a/com.android.systemui/Android.bp
+new file mode 100644
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/Android.bp
+@@ -0,0 +1,7 @@
++aconfig_values {
++    name: "aconfig-values-dumpling-cp2a-com.android.systemui-all",
++    package: "com.android.systemui",
++    srcs: [
++        "*_flag_values.textproto",
++    ],
++}
+
+diff --git a/release/aconfig/cp2a/com.android.systemui/notification_shade_blur_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/notification_shade_blur_flag_values.textproto
+new file mode 100644
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/notification_shade_blur_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "notification_shade_blur"
++  state: ENABLED
++  permission: READ_ONLY
++}
+
+diff --git a/release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto
+new file mode 100644
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/enable_lockscreen_blur_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "enable_lockscreen_blur"
++  state: ENABLED
++  permission: READ_ONLY
++}
+
+diff --git a/release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto b/release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto
+new file mode 100644
+--- /dev/null
++++ b/release/aconfig/cp2a/com.android.systemui/blur_on_more_surfaces_flag_values.textproto
+@@ -0,0 +1,6 @@
++flag_value {
++  package: "com.android.systemui"
++  name: "blur_on_more_surfaces"
++  state: ENABLED
++  permission: READ_ONLY
++}
+

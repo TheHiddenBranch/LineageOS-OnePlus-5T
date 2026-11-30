@@ -8,3 +8,13 @@ the physical switch's side. Set the middle-position anchor to 11.5% of the
 display height in portrait, accounting for the existing 48dp upward/downward
 state offsets. Retain the 25% anchor in landscape to leave room for the wider
 dialog and its 116dp horizontal state offsets.
+
+## `0002-enable-background-blur.patch`
+
+Advertise blur support to SurfaceFlinger and enable notification shade,
+lockscreen, and additional SystemUI blur flags for Dumpling's `cp2a` release.
+Reference the aconfig value set by its fully qualified Soong name so declarations
+in other namespaces can resolve it without importing the device namespace.
+Keep the standard enabled blur default and the existing “Reduce blur effects”
+toggle under Accessibility → Color and motion.
+Other device release configurations are unchanged.
