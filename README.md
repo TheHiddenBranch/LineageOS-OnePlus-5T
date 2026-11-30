@@ -13,6 +13,8 @@ However, the developer runs the ROM reliably on his personal phone in everyday u
 
 The long-term goal is to meet the requirements for official LineageOS support. All OnePlus 5T owners are welcome to test the build and report bugs to help improve its stability and hardware support.
 
+For general discussion or help, please use the [XDA Forum](https://xdaforums.com/t/rom-unofficial-17-lineageos-24-for-oneplus-5t-dumpling.4809861/) thread.
+
 ## Install the existing build
 
 The installation itself can be performed from any previous system. The bootloader must already be unlocked. Back up important data before proceeding.
@@ -80,9 +82,7 @@ After installing the ROM and any optional packages, choose **Reboot system**.
 > [!NOTE]
 > This is for advanced users.
 
-Run commands from the project root unless a step says to change directories.
-The source lock records the exact revisions used for a reproducible checkout;
-the local patches are kept under `patches/` and applied after syncing.
+Run commands from the project root unless a step says to change directories. The source lock records the exact revisions used for a reproducible checkout; the local patches are kept under `patches/` and applied after syncing.
 
 ### Host tools and initial source download
 
@@ -91,9 +91,6 @@ Install the required tools (ccache, git, git-lfs, android-platform-tools) and pr
 ```bash
 git clone https://github.com/TheHiddenBranch/LineageOS-OnePlus-5T.git
 mkdir -p logs src tmp
-
-curl -fL --retry 3 https://storage.googleapis.com/git-repo-downloads/repo -o tools/bin/repo
-chmod 755 tools/bin/repo
 source tools/envsetup.sh
 ```
 
@@ -127,81 +124,18 @@ tar -czf external/vendor/vendor-oneplus.tar.gz -C src \
 tar --no-same-owner -xzf external/vendor/vendor-oneplus.tar.gz -C src
 ```
 
-### Apply the workspace patches
+### Update the sources and rebuild the ROM
 
-Run from the project root. Check and apply the documented patches in order; stop
-and resolve any error before continuing with the build:
-
-```bash
-find patches -type f -name '*.patch' | sort | while IFS= read -r patch; do
-  repo_path="${patch#patches/}"
-  repo_path="${repo_path%/*}"
-  git -C "src/$repo_path" apply --check - < "$patch" &&
-    git -C "src/$repo_path" apply - < "$patch" || exit 1
-done
-```
-
-### Configure and build
+Run commands from the project root. The build helper updates only the Android source checkout under `src/`; it does not update this workspace repository or download new patches. To receive changes pushed to the workspace's GitHub repository, first preserve or commit local workspace changes, then fast-forward the workspace checkout and update the Android sources:
 
 ```bash
-cd src
-source ../tools/envsetup.sh
-source build/envsetup.sh
-breakfast dumpling userdebug
-
-build_log="../logs/build-$(date -u +%Y%m%dT%H%M%SZ).log"
-m -j$(nproc) bacon recoveryimage > "$build_log" 2>&1
+git pull --ff-only
+./tools/build.sh update
+./tools/build.sh build [build_jobs]
 ```
 
-The ROM ZIP and recovery image are written under
-`src/out/target/product/dumpling/`. `tools/envsetup.sh` enables ccache when it is installed; `ccache -s` reports its statistics. Keep the cache between builds.
+On an initial setup, complete the source sync and vendor-file extraction above before running the helper. You can omit `git pull --ff-only` when the workspace repository is already current.
 
-### Keep the build current
+`update` reverses the patches when already applied, refreshes and syncs the LineageOS 24.0 sources, records and selects the new source lock, then reapplies the patches. It also applies the patches on an initial unpatched checkout. The previous source lock, revision diff, and logs are kept in `logs/`. The update stops if it finds unrelated local source changes.
 
-`manifests/sources.lock.xml` pins exact revisions. Syncing with that lock alone repeats the same source snapshot. To update the main LineageOS 24.0 projects, refresh the rolling manifest while retaining the selected dumpling device, legacy HAL, and kernel revisions in `manifests/dumpling.xml`.
-
-Reverse the patches in reverse filename order. Do not run this against unrelated local changes:
-
-```bash
-source tools/envsetup.sh
-find patches -type f -name '*.patch' | sort -r | while IFS= read -r patch; do
-  repo_path="${patch#patches/}"
-  repo_path="${repo_path%/*}"
-  git -C "src/$repo_path" apply --check --reverse - < "$patch" &&
-    git -C "src/$repo_path" apply --reverse - < "$patch" || exit 1
-done
-```
-
-Refresh the manifest and sync the newer LineageOS sources:
-
-```bash
-cp manifests/sources.lock.xml "logs/sources.lock-before-$(date -u +%Y%m%dT%H%M%SZ).xml"
-cd src
-repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 \
-  -m default.xml --git-lfs --no-clone-bundle --depth=1
-mkdir -p .repo/local_manifests &&
-cp ../manifests/dumpling.xml .repo/local_manifests/dumpling.xml &&
-repo list device/oneplus/dumpling kernel/oneplus/msm8998 &&
-repo sync --fail-fast --no-clone-bundle &&
-repo manifest -r -o ../tmp/sources.lock.updated.xml
-cd ..
-```
-
-The project check must list both Dumpling and its kernel. If any command fails,
-resolve the error before using the exported manifest or continuing below.
-
-Review the revision changes before replacing the source lock. Then select the new lock so later syncs reproduce this updated source snapshot. The lock already includes the local projects, so move the local manifest aside to avoid duplicate paths:
-
-```bash
-diff -u manifests/sources.lock.xml tmp/sources.lock.updated.xml
-cp tmp/sources.lock.updated.xml manifests/sources.lock.xml
-cd src
-cp ../manifests/sources.lock.xml .repo/manifests/sources.lock.xml
-if test -f .repo/local_manifests/dumpling.xml; then
-  mv .repo/local_manifests/dumpling.xml "../tmp/dumpling-local-$(date -u +%Y%m%dT%H%M%SZ).xml"
-fi
-repo init -m sources.lock.xml --git-lfs --no-clone-bundle --depth=1
-cd ..
-```
-
-Reapply the workspace patches using the commands in **Apply the workspace patches**, then rebuild using **Configure and build**. The existing ccache is reused. Review any proposed device-tree or kernel revision changes separately before adopting them.
+`build` configures `dumpling-userdebug` and builds the ROM and recovery image. You can optionally pass a positive `BUILD_JOBS` value, as in the third command; without it, the helper uses the detected number of processors. The artifacts are written to `src/out/target/product/dumpling/`. Both actions write a timestamped log and exit status under `logs/`. The build reuses ccache when available.
