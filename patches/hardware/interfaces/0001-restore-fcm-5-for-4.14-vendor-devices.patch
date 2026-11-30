@@ -18,10 +18,10 @@ index a429ab0..0374c9e 100644
  // DO NOT ADD MORE MODULES BELOW THIS LINE
 diff --git a/compatibility_matrices/compatibility_matrix.5.xml b/compatibility_matrices/compatibility_matrix.5.xml
 new file mode 100644
-index 0000000..9f4f775
+index 0000000..9d64d21f20147b405be068bfa31bcae979753fd3
 --- /dev/null
 +++ b/compatibility_matrices/compatibility_matrix.5.xml
-@@ -0,0 +1,578 @@
+@@ -0,0 +1,513 @@
 +<compatibility-matrix version="1.0" type="framework" level="5">
 +    <hal format="hidl">
 +        <name>android.hardware.atrace</name>
@@ -56,15 +56,6 @@ index 0000000..9f4f775
 +        </interface>
 +    </hal>
 +    <hal format="hidl">
-+        <name>android.hardware.automotive.audiocontrol</name>
-+        <version>1.0</version>
-+        <version>2.0</version>
-+        <interface>
-+            <name>IAudioControl</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
 +        <name>android.hardware.automotive.can</name>
 +        <version>1.0</version>
 +        <interface>
@@ -89,14 +80,6 @@ index 0000000..9f4f775
 +        <name>android.hardware.automotive.occupant_awareness</name>
 +        <interface>
 +            <name>IOccupantAwareness</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
-+        <name>android.hardware.automotive.sv</name>
-+        <version>1.0</version>
-+        <interface>
-+            <name>ISurroundViewService</name>
 +            <instance>default</instance>
 +        </interface>
 +    </hal>
@@ -209,14 +192,6 @@ index 0000000..9f4f775
 +        </interface>
 +    </hal>
 +    <hal format="hidl">
-+        <name>android.hardware.dumpstate</name>
-+        <version>1.1</version>
-+        <interface>
-+            <name>IDumpstateDevice</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
 +        <name>android.hardware.gatekeeper</name>
 +        <version>1.0</version>
 +        <interface>
@@ -276,14 +251,6 @@ index 0000000..9f4f775
 +            <instance>default</instance>
 +        </interface>
 +    </hal>
-+    <hal format="hidl">
-+        <name>android.hardware.health.storage</name>
-+        <version>1.0</version>
-+        <interface>
-+            <name>IStorage</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
 +    <hal format="aidl">
 +        <name>android.hardware.identity</name>
 +        <!--
@@ -295,22 +262,6 @@ index 0000000..9f4f775
 +        <version>1-2</version>
 +        <interface>
 +            <name>IIdentityCredentialStore</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
-+        <name>android.hardware.ir</name>
-+        <version>1.0</version>
-+        <interface>
-+            <name>IConsumerIr</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
-+        <name>android.hardware.input.classifier</name>
-+        <version>1.0</version>
-+        <interface>
-+            <name>IInputClassifier</name>
 +            <instance>default</instance>
 +        </interface>
 +    </hal>
@@ -366,14 +317,6 @@ index 0000000..9f4f775
 +        </interface>
 +        <interface>
 +            <name>IOmxStore</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
-+        <name>android.hardware.memtrack</name>
-+        <version>1.0</version>
-+        <interface>
-+            <name>IMemtrack</name>
 +            <instance>default</instance>
 +        </interface>
 +    </hal>
@@ -556,14 +499,6 @@ index 0000000..9f4f775
 +        <name>android.hardware.vibrator</name>
 +        <interface>
 +            <name>IVibrator</name>
-+            <instance>default</instance>
-+        </interface>
-+    </hal>
-+    <hal format="hidl">
-+        <name>android.hardware.vr</name>
-+        <version>1.0</version>
-+        <interface>
-+            <name>IVr</name>
 +            <instance>default</instance>
 +        </interface>
 +    </hal>

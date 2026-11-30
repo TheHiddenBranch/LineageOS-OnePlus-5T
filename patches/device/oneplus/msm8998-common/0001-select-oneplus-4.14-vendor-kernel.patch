@@ -2,7 +2,7 @@ diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
 index 10f0a43..6737c44 100644
 --- a/BoardConfigCommon.mk
 +++ b/BoardConfigCommon.mk
-@@ -30,14 +30,15 @@ TARGET_2ND_CPU_VARIANT_RUNTIME := cortex-a73
+@@ -30,10 +30,11 @@ TARGET_2ND_CPU_VARIANT_RUNTIME := cortex-a73
  
  # Kernel
  BOARD_KERNEL_CMDLINE := androidboot.hardware=qcom msm_rtb.filter=0x37 ehci-hcd.park=3
@@ -15,8 +15,8 @@ index 10f0a43..6737c44 100644
  BOARD_KERNEL_PAGESIZE := 4096
  BOARD_KERNEL_IMAGE_NAME := Image.gz-dtb
  TARGET_KERNEL_SOURCE := kernel/oneplus/msm8998
+@@ -43,3 +44,3 @@
 -TARGET_KERNEL_CONFIG := lineage_oneplus5_defconfig
 +TARGET_KERNEL_CONFIG := msm8998_oneplus_android_defconfig
  
  # QCOM hardware
- BOARD_USES_QCOM_HARDWARE := true
