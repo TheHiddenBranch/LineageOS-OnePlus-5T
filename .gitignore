@@ -11,6 +11,9 @@
 /src/
 
 # Temporary files
+/.agents/
+/.aws/
+/.codex/
 /tmp/
 
 # Cache or other tmp files
