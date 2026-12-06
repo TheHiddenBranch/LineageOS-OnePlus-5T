@@ -6,9 +6,12 @@ PATCH_DIR="$WORKSPACE/patches"
 SOURCE_DIR="$WORKSPACE/src"
 LOG_DIR="$WORKSPACE/logs"
 TMP_DIR="$WORKSPACE/tmp"
+DEBUG_PATCH="$PATCH_DIR/device/oneplus/dumpling/0004-add-recovery-readable-boot-logging.patch"
+DEBUG_REPO="$SOURCE_DIR/device/oneplus/dumpling"
 
 usage() {
-    printf 'Usage: %s update | build [BUILD_JOBS]\n' "${0##*/}" >&2
+    printf 'Usage: %s update | build [BUILD_JOBS] [-d]\n' "${0##*/}" >&2
+    printf '  -d includes recovery-readable startup logging in this build.\n' >&2
 }
 
 fail() {
@@ -16,17 +19,25 @@ fail() {
     exit 1
 }
 
-[[ $# -ge 1 && $# -le 2 ]] || { usage; exit 2; }
+[[ $# -ge 1 && $# -le 3 ]] || { usage; exit 2; }
 ACTION="$1"
+BUILD_DEBUG=false
 case "$ACTION" in
     update)
         [[ $# -eq 1 ]] || { usage; exit 2; }
         ;;
     build)
-        if [[ $# -eq 2 ]]; then
-            [[ "$2" =~ ^[1-9][0-9]*$ ]] || fail "BUILD_JOBS must be a positive integer."
-            BUILD_JOBS_OVERRIDE="$2"
-        fi
+        BUILD_JOBS_OVERRIDE=""
+        for argument in "${@:2}"; do
+            if [[ "$argument" == -d ]]; then
+                [[ "$BUILD_DEBUG" == false ]] || fail "-d may only be specified once."
+                BUILD_DEBUG=true
+            else
+                [[ "$argument" =~ ^[1-9][0-9]*$ ]] || fail "Expected a positive BUILD_JOBS value or -d."
+                [[ -z "$BUILD_JOBS_OVERRIDE" ]] || fail "BUILD_JOBS may only be specified once."
+                BUILD_JOBS_OVERRIDE="$argument"
+            fi
+        done
         ;;
     *) usage; exit 2 ;;
 esac
@@ -43,9 +54,20 @@ timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 log_file="$LOG_DIR/$ACTION-$timestamp.log"
 status_file="$LOG_DIR/$ACTION-$timestamp.status"
 patches_reversed=0
+debug_patch_applied_by_build=0
 
 finish() {
     result=$?
+    if [[ $debug_patch_applied_by_build -eq 1 ]]; then
+        set +e
+        reverse_debug_patch >> "$log_file" 2>&1
+        debug_patch_cleanup_result=$?
+        set -e
+        if [[ $debug_patch_cleanup_result -ne 0 ]]; then
+            printf 'Could not reverse the temporary startup logging patch.\n' >> "$log_file"
+            [[ $result -ne 0 ]] || result=$debug_patch_cleanup_result
+        fi
+    fi
     if [[ $result -ne 0 && $patches_reversed -eq 1 ]]; then
         printf 'Update did not finish. Attempting to restore the workspace patches.\n' >> "$log_file"
         set +e
@@ -70,7 +92,7 @@ trap finish EXIT
 exec > >(tee "$log_file") 2>&1
 
 patches=()
-mapfile -t patches < <(find "$PATCH_DIR" -type f -name '*.patch' -print | sort)
+mapfile -t patches < <(find "$PATCH_DIR" -type f -name '*.patch' ! -path "$DEBUG_PATCH" -print | sort)
 [[ ${#patches[@]} -gt 0 ]] || fail "No patches found under patches/"
 
 repo_for_patch() {
@@ -138,6 +160,22 @@ restore_patches() {
     patches_reversed=0
 }
 
+debug_patch_state() {
+    if git -C "$DEBUG_REPO" apply --check --reverse - < "$DEBUG_PATCH" 2>/dev/null; then
+        DEBUG_PATCH_STATE="applied"
+    elif git -C "$DEBUG_REPO" apply --check - < "$DEBUG_PATCH" 2>/dev/null; then
+        DEBUG_PATCH_STATE="unapplied"
+    else
+        fail "Startup logging patch is neither cleanly applied nor cleanly unapplied."
+    fi
+}
+
+reverse_debug_patch() {
+    git -C "$DEBUG_REPO" apply --check --reverse - < "$DEBUG_PATCH" || return 1
+    git -C "$DEBUG_REPO" apply --reverse - < "$DEBUG_PATCH" || return 1
+    debug_patch_applied_by_build=0
+}
+
 apply_patches() {
     local patch repo
     printf 'Checking all patches can be applied.\n'
@@ -153,6 +191,13 @@ apply_patches() {
 update_sources() {
     local lock_backup updated_manifest local_manifest_backup local_manifest current_patch_state
     check_patch_targets
+    if [[ -f "$DEBUG_PATCH" ]]; then
+        debug_patch_state
+        if [[ "$DEBUG_PATCH_STATE" == "applied" ]]; then
+            printf 'Removing the optional startup logging patch before source update.\n'
+            reverse_debug_patch
+        fi
+    fi
     current_patch_state="$(patch_state)"
     if [[ "$current_patch_state" == "applied" ]]; then
         reverse_patches
@@ -213,7 +258,22 @@ build_rom() {
         git -C "$repo" apply --check --reverse - < "$patch" || fail "Build requires applied patch ${patch#"$WORKSPACE/"}"
     done
 
+    if [[ "$BUILD_DEBUG" == true ]]; then
+        [[ -f "$DEBUG_PATCH" ]] || fail "Missing startup logging patch ${DEBUG_PATCH#"$WORKSPACE/"}"
+        debug_patch_state
+        if [[ "$DEBUG_PATCH_STATE" == "unapplied" ]]; then
+            git -C "$DEBUG_REPO" apply --check - < "$DEBUG_PATCH" ||
+                fail "Cannot apply ${DEBUG_PATCH#"$WORKSPACE/"}"
+            git -C "$DEBUG_REPO" apply - < "$DEBUG_PATCH"
+            debug_patch_applied_by_build=1
+        else
+            printf 'Startup logging patch is already applied.\n'
+        fi
+    fi
+
     cd "$SOURCE_DIR"
+    export DUMPLING_BOOT_LOGGING="$BUILD_DEBUG"
+    printf 'DUMPLING_BOOT_LOGGING=%s\n' "$DUMPLING_BOOT_LOGGING"
     source build/envsetup.sh
     if [[ -n "${BUILD_JOBS_OVERRIDE:-}" ]]; then
         export BUILD_JOBS="$BUILD_JOBS_OVERRIDE"
