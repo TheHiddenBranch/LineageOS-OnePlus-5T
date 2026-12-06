@@ -92,3 +92,14 @@ COW. Adapted from Linux commits
 [ab3948f](https://github.com/torvalds/linux/commit/ab3948f58ff841e51feb845720624665ef5b7ef3)
 and
 [05d3511](https://github.com/torvalds/linux/commit/05d351102dbe4e103d6bdac18b1122cd3cd04925).
+
+## `0014-implement-qca-usable-channels.patch`
+
+Implement Qualcomm's `USABLE_CHANNELS` vendor command in QCACLD using the wire format
+defined in `src/hardware/qcom-caf/wlan/qcwcn/wifi_hal/qca-vendor_copy.h`. Report primary
+frequencies at 20 MHz from the current regulatory `wiphy` state, excluding disabled
+channels and DSRC channels. Omit AP and P2P GO modes on `NO_IR` channels and on DFS
+channels when DFS master operation is disabled or the channel is in its non-occupancy
+period. DFS channels eligible for CAC remain candidates. The command supports regulatory
+queries for STA, AP and Wi-Fi Direct. Other modes and additional filter masks return
+`EOPNOTSUPP`.

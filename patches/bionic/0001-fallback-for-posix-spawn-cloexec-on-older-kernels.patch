@@ -1,0 +1,63 @@
+diff --git a/libc/bionic/spawn.cpp b/libc/bionic/spawn.cpp
+--- a/libc/bionic/spawn.cpp
++++ b/libc/bionic/spawn.cpp
+@@ -28,6 +28,7 @@
+ 
+ #include <spawn.h>
+ 
++#include <dirent.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <linux/close_range.h>
+@@ -41,6 +42,36 @@
+ #include <android/fdsan.h>
+ 
+ #include "private/ScopedSignalBlocker.h"
++
++extern "C" int __close(int fd);
++extern "C" int __getdents64(unsigned int fd, dirent* entries, unsigned int size);
++extern "C" int __openat(int fd, const char* path, int flags, int mode);
++
++static constexpr int kFirstNonStandardFd = STDERR_FILENO + 1;
++
++static void SetCloseOnExecForOpenFds() {
++  // Use the syscall wrappers to avoid allocation and fd tracking in the vfork child.
++  int dir_fd = TEMP_FAILURE_RETRY(__openat(AT_FDCWD, "/proc/self/fd",
++                                           O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0));
++  if (dir_fd == -1) _exit(127);
++
++  // RLIMIT_NOFILE can be lower than the highest already open descriptor.
++  dirent entries[4];
++  int bytes;
++  while ((bytes = TEMP_FAILURE_RETRY(__getdents64(dir_fd, entries, sizeof(entries)))) > 0) {
++    const char* buffer = reinterpret_cast<const char*>(entries);
++    for (int offset = 0; offset < bytes;) {
++      const auto* entry = reinterpret_cast<const dirent*>(buffer + offset);
++      offset += entry->d_reclen;
++      // procfs uses decimal fd numbers. The dot entries convert to zero.
++      int fd = atoi(entry->d_name);
++      if (fd < kFirstNonStandardFd || fd == dir_fd) continue;
++      if (TEMP_FAILURE_RETRY(fcntl(fd, F_SETFD, FD_CLOEXEC)) == -1) _exit(127);
++    }
++  }
++  if (bytes == -1) _exit(127);
++  __close(dir_fd);
++}
+ 
+ enum Action {
+   kOpen,
+@@ -152,9 +183,11 @@
+     if (sigprocmask64(SIG_SETMASK, &(*attr)->sigmask.sigset64, nullptr)) _exit(127);
+   }
+ 
+-  if ((flags & POSIX_SPAWN_CLOEXEC_DEFAULT) != 0) {
+-    // mark all open fds except stdin/out/err as close-on-exec
+-    if (close_range(3, ~0U, CLOSE_RANGE_CLOEXEC)) _exit(127);
++  if ((flags & POSIX_SPAWN_CLOEXEC_DEFAULT) != 0 &&
++      close_range(kFirstNonStandardFd, ~0U, CLOSE_RANGE_CLOEXEC) == -1) {
++    // With these arguments, EINVAL indicates a kernel without the CLOEXEC flag.
++    if (errno != ENOSYS && errno != EINVAL) _exit(127);
++    SetCloseOnExecForOpenFds();
+   }
+ }
+ 

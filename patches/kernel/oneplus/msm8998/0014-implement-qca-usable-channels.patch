@@ -1,0 +1,222 @@
+diff --git a/drivers/staging/qca-wifi-host-cmn/os_if/linux/qca_vendor.h b/drivers/staging/qca-wifi-host-cmn/os_if/linux/qca_vendor.h
+index d519f8988..cc600fb41 100644
+--- a/drivers/staging/qca-wifi-host-cmn/os_if/linux/qca_vendor.h
++++ b/drivers/staging/qca-wifi-host-cmn/os_if/linux/qca_vendor.h
+@@ -577,6 +577,36 @@ enum qca_nl80211_vendor_subcmds {
+ 	QCA_NL80211_VENDOR_SUBCMD_GET_SAR_LIMITS_EVENT = 187,
+ 	QCA_NL80211_VENDOR_SUBCMD_UPDATE_STA_INFO = 188,
+ 	QCA_NL80211_VENDOR_SUBCMD_DRIVER_DISCONNECT_REASON = 189,
++	QCA_NL80211_VENDOR_SUBCMD_USABLE_CHANNELS = 198,
++};
++
++/* Attributes for QCA_NL80211_VENDOR_SUBCMD_USABLE_CHANNELS. */
++enum qca_wlan_vendor_usable_channels_filter {
++	QCA_WLAN_VENDOR_FILTER_CELLULAR_COEX = 0,
++	QCA_WLAN_VENDOR_FILTER_WLAN_CONCURRENCY = 1,
++};
++
++enum qca_wlan_vendor_attr_chan_info {
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_INVALID = 0,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_PRIMARY_FREQ = 1,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_SEG0_FREQ = 2,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_SEG1_FREQ = 3,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_BANDWIDTH = 4,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_IFACE_MODE_MASK = 5,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_AFTER_LAST,
++	QCA_WLAN_VENDOR_ATTR_CHAN_INFO_MAX =
++		QCA_WLAN_VENDOR_ATTR_CHAN_INFO_AFTER_LAST - 1,
++};
++
++enum qca_wlan_vendor_attr_usable_channels {
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_INVALID = 0,
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_BAND_MASK = 1,
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_IFACE_MODE_MASK = 2,
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_FILTER_MASK = 3,
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_CHAN_INFO = 4,
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_AFTER_LAST,
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_MAX =
++		QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_AFTER_LAST - 1,
+ };
+ 
+ enum qca_wlan_vendor_tos {
+diff --git a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+index 2d88a5b9f..34da72ffe 100644
+--- a/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
++++ b/drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_cfg80211.c
+@@ -15958,6 +15958,164 @@ static int wlan_hdd_cfg80211_extscan_get_valid_channels(struct wiphy *wiphy,
+ 	return ret;
+ }
+ 
++static const struct nla_policy hdd_usable_channels_policy[
++	QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_MAX + 1] = {
++	[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_BAND_MASK] = { .type = NLA_U32 },
++	[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_IFACE_MODE_MASK] = {
++		.type = NLA_U32,
++	},
++	[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_FILTER_MASK] = { .type = NLA_U32 },
++};
++
++static u32 hdd_get_usable_channel_modes(const struct ieee80211_channel *channel,
++				       u32 modes, bool dfs_master)
++{
++	u32 flags = READ_ONCE(channel->flags);
++
++	if (flags & (IEEE80211_CHAN_DISABLED | IEEE80211_CHAN_NO_20MHZ))
++		return 0;
++
++	/* Keep DFS channels eligible for CAC, except during non-occupancy. */
++	if ((flags & IEEE80211_CHAN_NO_IR) ||
++	    ((flags & IEEE80211_CHAN_RADAR) &&
++	     (!dfs_master ||
++	      READ_ONCE(channel->dfs_state) == NL80211_DFS_UNAVAILABLE)))
++		modes &= ~(BIT(NL80211_IFTYPE_AP) |
++			   BIT(NL80211_IFTYPE_P2P_GO));
++
++	return modes;
++}
++
++static int __wlan_hdd_cfg80211_get_usable_channels(
++		struct wiphy *wiphy, const void *data, int data_len)
++{
++	struct hdd_context *hdd_ctx = wiphy_priv(wiphy);
++	const u32 supported_modes = BIT(NL80211_IFTYPE_STATION) |
++				    BIT(NL80211_IFTYPE_AP) |
++				    BIT(NL80211_IFTYPE_P2P_CLIENT) |
++				    BIT(NL80211_IFTYPE_P2P_GO);
++	struct nlattr *tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_MAX + 1];
++	struct ieee80211_supported_band *supported_band;
++	struct ieee80211_channel *channel;
++	struct nlattr *channel_list, *channel_entry;
++	struct sk_buff *reply_skb;
++	u32 band_mask = 0, mode_mask = 0, filter_mask = 0;
++	u32 channel_modes;
++	bool dfs_master;
++	int band, i, ret, entry_size;
++	u16 entry_id = 1;
++	int channel_count = 0;
++	int reply_size;
++
++	ret = wlan_hdd_validate_context(hdd_ctx);
++	if (ret)
++		return ret;
++	if (!hdd_ctx->pdev)
++		return -ENODEV;
++
++	ret = wlan_cfg80211_nla_parse(tb,
++				      QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_MAX,
++				      data, data_len,
++				      hdd_usable_channels_policy);
++	if (ret)
++		return ret;
++
++	if (tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_BAND_MASK])
++		band_mask = nla_get_u32(
++			tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_BAND_MASK]);
++	if (tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_IFACE_MODE_MASK])
++		mode_mask = nla_get_u32(
++			tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_IFACE_MODE_MASK]);
++	if (tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_FILTER_MASK])
++		filter_mask = nla_get_u32(
++			tb[QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_FILTER_MASK]);
++
++	/* The regulatory query supports STA, AP and Wi-Fi Direct modes. */
++	if (filter_mask || (mode_mask & ~supported_modes))
++		return -EOPNOTSUPP;
++
++	mode_mask = (mode_mask ? mode_mask : supported_modes) &
++		    wiphy->interface_modes;
++	dfs_master = hdd_ctx->config->enableDFSMasterCap;
++
++	/* Size the reply for the selected bands even if channel flags change. */
++	for (band = 0; band < NUM_NL80211_BANDS; band++) {
++		if (band_mask && !(band_mask & BIT(band)))
++			continue;
++
++		supported_band = wiphy->bands[band];
++		if (supported_band && mode_mask)
++			channel_count += supported_band->n_channels;
++	}
++
++	/* Each nested frequency entry contains three u32 attributes. */
++	entry_size = nla_total_size(3 * nla_total_size(sizeof(u32)));
++	reply_size = nla_total_size(channel_count * entry_size);
++	reply_skb = cfg80211_vendor_cmd_alloc_reply_skb(wiphy, reply_size);
++	if (!reply_skb)
++		return -ENOMEM;
++
++	channel_list = nla_nest_start(reply_skb,
++			QCA_WLAN_VENDOR_ATTR_USABLE_CHANNELS_CHAN_INFO);
++	if (!channel_list)
++		goto nla_put_failure;
++
++	for (band = 0; band < NUM_NL80211_BANDS; band++) {
++		if (band_mask && !(band_mask & BIT(band)))
++			continue;
++
++		supported_band = wiphy->bands[band];
++		if (!supported_band || !mode_mask)
++			continue;
++
++		for (i = 0; i < supported_band->n_channels; i++) {
++			channel = &supported_band->channels[i];
++			if (wlan_reg_is_dsrc_chan(hdd_ctx->pdev,
++						  channel->hw_value))
++				continue;
++			channel_modes = hdd_get_usable_channel_modes(channel,
++								    mode_mask,
++								    dfs_master);
++			if (!channel_modes)
++				continue;
++
++			channel_entry = nla_nest_start(reply_skb, entry_id++);
++			if (!channel_entry ||
++			    nla_put_u32(reply_skb,
++				QCA_WLAN_VENDOR_ATTR_CHAN_INFO_PRIMARY_FREQ,
++				channel->center_freq) ||
++			    nla_put_u32(reply_skb,
++				QCA_WLAN_VENDOR_ATTR_CHAN_INFO_BANDWIDTH,
++				NL80211_CHAN_WIDTH_20) ||
++			    nla_put_u32(reply_skb,
++				QCA_WLAN_VENDOR_ATTR_CHAN_INFO_IFACE_MODE_MASK,
++				channel_modes))
++				goto nla_put_failure;
++			nla_nest_end(reply_skb, channel_entry);
++		}
++	}
++
++	nla_nest_end(reply_skb, channel_list);
++	return cfg80211_vendor_cmd_reply(reply_skb);
++
++nla_put_failure:
++	kfree_skb(reply_skb);
++	return -EMSGSIZE;
++}
++
++static int wlan_hdd_cfg80211_get_usable_channels(
++		struct wiphy *wiphy, struct wireless_dev *wdev,
++		const void *data, int data_len)
++{
++	int ret;
++
++	cds_ssr_protect(__func__);
++	ret = __wlan_hdd_cfg80211_get_usable_channels(wiphy, data, data_len);
++	cds_ssr_unprotect(__func__);
++
++	return ret;
++}
++
+ const struct wiphy_vendor_command hdd_wiphy_vendor_commands[] = {
+ 	{
+ 		.info.vendor_id = QCA_NL80211_VENDOR_ID,
+@@ -15966,6 +16124,11 @@ const struct wiphy_vendor_command hdd_wiphy_vendor_commands[] = {
+ 			 WIPHY_VENDOR_CMD_NEED_NETDEV,
+ 		.doit = is_driver_dfs_capable
+ 	},
++	{
++		.info.vendor_id = QCA_NL80211_VENDOR_ID,
++		.info.subcmd = QCA_NL80211_VENDOR_SUBCMD_USABLE_CHANNELS,
++		.doit = wlan_hdd_cfg80211_get_usable_channels
++	},
+ 
+ 	{
+ 		.info.vendor_id = QCA_NL80211_VENDOR_ID,
