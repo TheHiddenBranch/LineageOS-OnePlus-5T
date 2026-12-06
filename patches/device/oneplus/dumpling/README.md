@@ -27,3 +27,12 @@ or 1280×720 video stream. Use the preview limit with either stabilization
 setting. Requires Aperture patch
 `patches/packages/apps/Aperture/0001-allow-limiting-sd-hd-video-preview.patch`.
 Device tree base revision: `673c6b5b76d5d4806759014efb2e9ec8704022da`.
+
+## `0004-add-recovery-readable-boot-logging.patch`
+
+When `DUMPLING_BOOT_LOGGING` is enabled for a `userdebug` or `eng` build, start a
+`logcat` writer after `/cache` is mounted and stop it after `sys.boot_completed`.
+Append and rotate logs under `/cache/bootlogs` so startup logs survive reboots and
+remain on the unencrypted partition available to recovery. Run the writer in the
+existing `logpersist` domain and label only its directory as `misc_logd_file`; allow
+traversal of the cache root without broadening access to other cache files.

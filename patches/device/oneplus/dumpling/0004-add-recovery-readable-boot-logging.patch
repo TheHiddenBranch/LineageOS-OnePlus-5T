@@ -1,0 +1,52 @@
+diff --git a/device.mk b/device.mk
+--- a/device.mk
++++ b/device.mk
+@@ -31,5 +31,13 @@ PRODUCT_PACKAGES += \
+     init.target.rc
+ 
++ifeq ($(DUMPLING_BOOT_LOGGING),true)
++ifneq ($(filter userdebug eng,$(TARGET_BUILD_VARIANT)),)
++PRODUCT_COPY_FILES += \
++    $(LOCAL_PATH)/rootdir/etc/init.dumpling.bootlog.rc:$(TARGET_COPY_OUT_SYSTEM)/etc/init/init.dumpling.bootlog.rc
++PRODUCT_PRIVATE_SEPOLICY_DIRS += device/oneplus/dumpling/sepolicy/bootlog
++endif
++endif
++
+ # Keylayouts
+ PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/keylayout/gf_input.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/gf_input.kl
+diff --git a/rootdir/etc/init.dumpling.bootlog.rc b/rootdir/etc/init.dumpling.bootlog.rc
+new file mode 100644
+--- /dev/null
++++ b/rootdir/etc/init.dumpling.bootlog.rc
+@@ -0,0 +1,17 @@
++# SPDX-License-Identifier: Apache-2.0
++
++# Cache is mounted before post-fs and remains available to recovery.
++on post-fs
++    mkdir /cache/bootlogs 0750 logd log
++    restorecon_recursive /cache/bootlogs
++    start dumpling-bootlog
++
++on property:sys.boot_completed=1
++    stop dumpling-bootlog
++
++# Append across boots and retain a bounded set of rotated logs.
++service dumpling-bootlog /system/bin/logcat -b all -v threadtime -v year -v uid -f /cache/bootlogs/logcat -r 4096 -n 15
++    class core
++    disabled
++    user logd
++    group log cache
+diff --git a/sepolicy/bootlog/file_contexts b/sepolicy/bootlog/file_contexts
+new file mode 100644
+--- /dev/null
++++ b/sepolicy/bootlog/file_contexts
+@@ -0,0 +1 @@
++/cache/bootlogs(/.*)?    u:object_r:misc_logd_file:s0
+diff --git a/sepolicy/bootlog/logpersist.te b/sepolicy/bootlog/logpersist.te
+new file mode 100644
+--- /dev/null
++++ b/sepolicy/bootlog/logpersist.te
+@@ -0,0 +1,2 @@
++# Permit traversal from /cache to the dedicated log directory.
++allow logpersist cache_file:dir search;

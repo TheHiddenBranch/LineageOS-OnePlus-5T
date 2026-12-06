@@ -131,7 +131,7 @@ Run commands from the project root. The build helper updates only the Android so
 ```bash
 git pull --ff-only
 ./tools/build.sh update
-./tools/build.sh build [build_jobs]
+./tools/build.sh build [BUILD_JOBS] [-d]
 ```
 
 On an initial setup, complete the source sync and vendor-file extraction above before running the helper. You can omit `git pull --ff-only` when the workspace repository is already current.
@@ -139,3 +139,5 @@ On an initial setup, complete the source sync and vendor-file extraction above b
 `update` reverses the patches when already applied, refreshes and syncs the LineageOS 24.0 sources, records and selects the new source lock, then reapplies the patches. It also applies the patches on an initial unpatched checkout. The previous source lock, revision diff, and logs are kept in `logs/`. The update stops if it finds unrelated local source changes.
 
 `build` configures `dumpling-userdebug` and builds the ROM and recovery image. You can optionally pass a positive `BUILD_JOBS` value, as in the third command; without it, the helper uses the detected number of processors. The artifacts are written to `src/out/target/product/dumpling/`. Both actions write a timestamped log and exit status under `logs/`. The build reuses ccache when available.
+
+Pass `-d` to have the helper temporarily apply the recovery-readable startup logging patch for that build. The flag may appear before or after `BUILD_JOBS`; without it, `DUMPLING_BOOT_LOGGING` is set to `false` and the logger is omitted.
