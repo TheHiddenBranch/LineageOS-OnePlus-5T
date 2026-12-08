@@ -26,7 +26,7 @@ import platform
 import shlex
 import subprocess
 import sys
-from typing import NamedTuple, Tuple
+from typing import List, NamedTuple, Tuple
 
 
 # These should never be newer than the main.py version since this needs to be a
@@ -119,17 +119,15 @@ if __name__ == "__main__":
 
 # repo default configuration
 #
-REPO_URL = os.environ.get("REPO_URL", None)
-if not REPO_URL:
-    REPO_URL = "https://gerrit.googlesource.com/git-repo"
-REPO_REV = os.environ.get("REPO_REV")
-if not REPO_REV:
-    REPO_REV = "stable"
+REPO_URL = (
+    os.environ.get("REPO_URL") or "https://gerrit.googlesource.com/git-repo"
+)
+REPO_REV = os.environ.get("REPO_REV") or "stable"
 # URL to file bug reports for repo tool issues.
 BUG_URL = "https://issues.gerritcodereview.com/issues/new?component=1370071"
 
 # increment this whenever we make important changes to this script
-VERSION = (2, 71)
+VERSION = (2, 74)
 
 # increment this if the MAINTAINER_KEYS block is modified
 KEYRING_VERSION = (2, 3)
@@ -251,7 +249,7 @@ def GetParser():
     return parser
 
 
-def InitParser(parser):
+def InitParser(parser: optparse.OptionParser) -> optparse.OptionParser:
     """Setup the CLI parser."""
     # NB: Keep in sync with command.py:_CommonOptions().
 
@@ -330,11 +328,10 @@ def InitParser(parser):
     group.add_option(
         "--manifest-depth",
         type="int",
-        default=0,
+        default=None,
         metavar="DEPTH",
         help="create a shallow clone of the manifest repo with "
-        "given depth (0 for full clone); see git clone "
-        "(default: %default)",
+        "given depth (0 for full clone); see git clone",
     )
 
     # Options that only affect manifest project, and not any of the projects
@@ -456,6 +453,14 @@ def InitParser(parser):
         action="store_false",
         dest="smart_sync",
         help="do not default to smart sync when syncing projects",
+    )
+    group.add_option(
+        "--smart-sync-branch",
+        action="store",
+        default=None,
+        metavar="BRANCH",
+        help="server branch to query when smart syncing the manifest branch "
+        "(empty string to clear)",
     )
     group.add_option(
         "--clone-bundle",
@@ -902,7 +907,7 @@ def _GetRepoConfig(name):
 
 
 def _InitHttp():
-    handlers = []
+    handlers: List[urllib.request.BaseHandler] = []
 
     mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
     try:
