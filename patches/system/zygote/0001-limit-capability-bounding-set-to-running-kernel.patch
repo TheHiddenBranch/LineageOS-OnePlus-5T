@@ -1,0 +1,23 @@
+Limit capability bounding-set checks to the running kernel
+
+diff --git a/zygote/src/child_process.rs b/zygote/src/child_process.rs
+index f6ec7413f96526a0dc6dd2ade393b30aaea8abde..057d170ca9a943a600945c57863d1215960e2278 100644
+--- a/zygote/src/child_process.rs
++++ b/zygote/src/child_process.rs
+@@ -81,8 +81,15 @@ pub(crate) fn re_initialize(
+ 
+     // Drop capabilities bounding set if requested
+     if let Some(cap_bound) = spawn_params.cap_bound {
++        // The running kernel can support fewer capabilities than the userspace headers.
++        let kernel_cap_limit =
++            u32::try_from(cap::cap_max_bits()).expect("Invalid kernel capability limit");
+         for flag in cap_bound.complement().iter() {
+-            let cap = Capability::try_from(flag.bits().trailing_zeros()).unwrap();
++            let cap_bit = flag.bits().trailing_zeros();
++            if cap_bit >= kernel_cap_limit {
++                continue;
++            }
++            let cap = Capability::try_from(cap_bit).unwrap();
+             if cap::cap_within_bound(cap).expect("Failed to check capability bound") {
+                 cap::cap_drop_bound(cap).expect("Failed to drop capability bound");
+             }
